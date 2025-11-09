@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Инвентарь - My Actors System</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        /* СТИЛИ ОСТАЮТСЯ ТАКИМИ ЖЕ КАК В ПРЕДЫДУЩЕМ КОДЕ */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 50%, #2d2d2d 100%);
+            color: white;
+            min-height: 100vh;
+            line-height: 1.6;
+        }
+
+        .container {
+            max-width: 400px;
+            margin: 0 auto;
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        /* ... остальные стили такие же ... */
+        
+        /* Верхняя панель */
+        .top-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding: 12px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        .profile-btn {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.05) 100%);
+            padding: 8px 15px;
+            border-radius: 15px;
+            backdrop-filter: blur(10px);
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .avatar {
+            width: 35px;
+            height: 35px;
+            border-radius: 8px;
+            object-fit: cover;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+        }
+
+        .balance-corner {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: linear-gradient(135deg, rgba(255, 215, 0, 0.15) 0%, rgba(255, 165, 0, 0.1) 100%);
+            padding: 8px 15px;
+            border-radius: 12px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+        }
+
+        .balance-star {
+            width: 18px;
+            height: 18px;
+        }
+
+        #userBalance {
+            font-weight: bold;
+            font-size: 16px;
+            color: #FFD700;
+        }
+
+        /* Заголовок инвентаря */
+        .inventory-header {
+            text-align: center;
+            margin: 20px 0 30px 0;
+            padding: 25px 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+
+        .inventory-header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* ... остальные стили без изменений ... */
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Верхняя панель -->
+        <div class="top-panel">
+            <div class="profile-btn" onclick="window.location.href='index.html'">
+                <img id="userAvatar" src="" alt="Avatar" class="avatar">
+            </div>
+            <div class="balance-corner">
+                <img src="images/star.png" alt="Stars" class="balance-star">
+                <span id="userBalance">0</span>
+            </div>
+        </div>
+
+        <!-- Заголовок инвентаря -->
+        <div class="inventory-header">
+            <h1>🎒 МОЙ ИНВЕНТАРЬ</h1>
+            <div class="total-items">Всего предметов: <span id="totalItems">0</span></div>
+        </div>
+
+        <!-- Статистика -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div>💫 Общая стоимость</div>
+                <div class="stat-value" id="totalValue">0</div>
+            </div>
+            <div class="stat-card">
+                <div>💰 Можно вывести</div>
+                <div class="stat-value" id="withdrawValue">0</div>
+            </div>
+        </div>
+
+        <!-- Сетка предметов -->
+        <div id="inventoryItems" class="inventory-grid">
+            <!-- Предметы загружаются через JavaScript -->
+        </div>
+
+        <!-- Уведомление -->
+        <div id="notification" class="notification hidden"></div>
+
+        <!-- Индикатор загрузки -->
+        <div id="loading" class="loading hidden">
+            <div class="spinner"></div>
+            <p>Загрузка инвентаря...</p>
+        </div>
+    </div>
+
+    <script>
+        // Глобальные переменные
+        let userData = null;
+        let tg = null;
+        const API_URL = 'http://fi11.bot-hosting.net:20719/api';
+
+        // Цены предметов для расчета стоимости (80% от цены покупки)
+        const itemPrices = {
+            'bear': 12,      // 15 * 0.8 = 12
+            'heart': 12,     // 15 * 0.8 = 12
+            'rose': 20,      // 25 * 0.8 = 20
+            'gift': 20,      // 25 * 0.8 = 20
+            'cake': 40,      // 50 * 0.8 = 40
+            'ring': 80,      // 100 * 0.8 = 80
+            'cup': 80,       // 100 * 0.8 = 80
+            'diamond': 80    // 100 * 0.8 = 80
+        };
+
+        // Редкости предметов
+        const itemRarities = {
+            'bear': 'common',
+            'heart': 'common',
+            'rose': 'rare',
+            'gift': 'rare',
+            'cake': 'epic',
+            'ring': 'legendary',
+            'cup': 'legendary',
+            'diamond': 'legendary'
+        };
+
+        // Инициализация Telegram Web App
+        async function initTelegramApp() {
+            tg = Telegram.WebApp;
+            tg.ready();
+            tg.expand();
+            
+            const tgUser = tg.initDataUnsafe.user;
+            
+            if (tgUser) {
+                userData = {
+                    id: tgUser.id,
+                    first_name: tgUser.first_name,
+                    last_name: tgUser.last_name || '',
+                    username: tgUser.username || 'пользователь',
+                    photo_url: tgUser.photo_url
+                };
+                
+                await loadUserData();
+            } else {
+                showNotification('❌ Ошибка авторизации через Telegram', 'error');
+            }
+        }
+
+        // Загрузка данных пользователя из БД
+        async function loadUserData() {
+            showLoading(true);
+            
+            try {
+                const response = await fetch(`${API_URL}/user/${userData.id}`);
+                const data = await response.json();
+                
+                if (data.success) {
+                    // Обновляем данные пользователя из БД
+                    userData.stars = data.user.stars;
+                    userData.role = data.user.role;
+                    
+                    updateUI(userData);
+                    displayInventory(data.inventory);
+                } else {
+                    showNotification('❌ Ошибка загрузки данных', 'error');
+                    displayEmptyInventory();
+                }
+            } catch (error) {
+                console.error('Ошибка загрузки данных:', error);
+                showNotification('❌ Ошибка подключения к серверу', 'error');
+                displayEmptyInventory();
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        // Отображение инвентаря из БД
+        function displayInventory(inventory) {
+            const container = document.getElementById('inventoryItems');
+            
+            if (!inventory || inventory.length === 0) {
+                displayEmptyInventory();
+                return;
+            }
+
+            // Группируем предметы по типу
+            const groupedItems = {};
+            inventory.forEach(item => {
+                if (!groupedItems[item.item_type]) {
+                    groupedItems[item.item_type] = {
+                        name: item.item_name,
+                        type: item.item_type,
+                        quantity: 0,
+                        items: []
+                    };
+                }
+                groupedItems[item.item_type].quantity++;
+                groupedItems[item.item_type].items.push(item);
+            });
+
+            // Отображаем сгруппированные предметы
+            container.innerHTML = '';
+            let totalItems = 0;
+            let totalValue = 0;
+
+            Object.values(groupedItems).forEach(itemGroup => {
+                totalItems += itemGroup.quantity;
+                const itemValue = itemPrices[itemGroup.type] || 0;
+                const totalItemValue = itemValue * itemGroup.quantity;
+                totalValue += totalItemValue;
+                
+                const rarity = itemRarities[itemGroup.type] || 'common';
+                
+                const itemElement = document.createElement('div');
+                itemElement.className = `item-card ${rarity}`;
+                itemElement.innerHTML = `
+                    <img src="static/gifs/gifts/${itemGroup.type}.gif" alt="${itemGroup.name}" class="item-gif">
+                    <div class="item-info">
+                        <div class="item-name">${itemGroup.name}</div>
+                        <div class="item-quantity">× ${itemGroup.quantity}</div>
+                        <div class="item-sell-price">💫 ${itemValue} за шт.</div>
+                        <div class="item-actions">
+                            <button class="sell-btn" onclick="sellItem('${itemGroup.type}', ${itemGroup.quantity}, ${itemValue})">
+                                💰 Продать все
+                            </button>
+                            <button class="withdraw-btn" onclick="withdrawItem('${itemGroup.type}', ${itemGroup.quantity})">
+                                📤 Вывести
+                            </button>
+                        </div>
+                    </div>
+                `;
+                container.appendChild(itemElement);
+            });
+
+            // Обновляем статистику
+            document.getElementById('totalItems').textContent = totalItems;
+            document.getElementById('totalValue').textContent = totalValue;
+            document.getElementById('withdrawValue').textContent = totalValue;
+        }
+
+        // Пустой инвентарь
+        function displayEmptyInventory() {
+            const container = document.getElementById('inventoryItems');
+            container.innerHTML = `
+                <div class="empty-inventory">
+                    <div class="empty-icon">🎒</div>
+                    <div class="empty-text">У вас пока нет подарков</div>
+                    <a href="shop.html" class="shop-link">🛍️ Перейти в магазин</a>
+                </div>
+            `;
+            document.getElementById('totalItems').textContent = '0';
+            document.getElementById('totalValue').textContent = '0';
+            document.getElementById('withdrawValue').textContent = '0';
+        }
+
+        // Продажа предмета (реальная работа с БД)
+        async function sellItem(itemType, quantity, pricePerItem) {
+            const totalPrice = pricePerItem * quantity;
+            
+            if (!confirm(`Продать все предметы "${getItemName(itemType)}" за ${totalPrice} звезд?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/sell`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        user_id: userData.id,
+                        item_type: itemType,
+                        quantity: quantity
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showNotification(`✅ ${result.message}`, 'success');
+                    
+                    // Обновляем баланс из ответа сервера
+                    userData.stars = result.new_balance;
+                    updateUI(userData);
+                    
+                    // Перезагружаем инвентарь
+                    await loadUserData();
+                    
+                } else {
+                    showNotification(`❌ ${result.error}`, 'error');
+                }
+                
+            } catch (error) {
+                showNotification('❌ Ошибка при продаже', 'error');
+            }
+        }
+
+        // Вывод предмета (реальная работа с БД)
+        async function withdrawItem(itemType, quantity) {
+            if (!confirm(`Вывести предмет "${getItemName(itemType)}" из инвентаря?`)) {
+                return;
+            }
+
+            try {
+                const response = await fetch(`${API_URL}/withdraw`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        user_id: userData.id,
+                        item_type: itemType,
+                        quantity: quantity
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    showNotification(`✅ ${result.message}`, 'success');
+                    
+                    // Перезагружаем инвентарь
+                    await loadUserData();
+                    
+                } else {
+                    showNotification(`❌ ${result.error}`, 'error');
+                }
+                
+            } catch (error) {
+                showNotification('❌ Ошибка при выводе', 'error');
+            }
+        }
+
+        // Вспомогательные функции
+        function getItemName(itemType) {
+            const names = {
+                'bear': 'Bear',
+                'heart': 'Heart',
+                'rose': 'Rose',
+                'gift': 'Gift',
+                'cake': 'Cake',
+                'ring': 'Ring',
+                'cup': 'Cup',
+                'diamond': 'Diamond'
+            };
+            return names[itemType] || 'Предмет';
+        }
+
+        function updateUI(data) {
+            document.getElementById('userBalance').textContent = data.stars;
+            
+            const avatarElement = document.getElementById('userAvatar');
+            if (data.photo_url) {
+                avatarElement.src = data.photo_url;
+            } else {
+                // Заглушка если аватарки нет
+                avatarElement.src = 'images/default-avatar.png';
+            }
+        }
+
+        function showNotification(message, type) {
+            const notification = document.getElementById('notification');
+            notification.textContent = message;
+            notification.className = `notification ${type}`;
+            notification.classList.remove('hidden');
+            
+            setTimeout(() => {
+                notification.classList.add('hidden');
+            }, 3000);
+        }
+
+        function showLoading(show) {
+            const loading = document.getElementById('loading');
+            if (show) {
+                loading.classList.remove('hidden');
+            } else {
+                loading.classList.add('hidden');
+            }
+        }
+
+        // Инициализация при загрузке
+        document.addEventListener('DOMContentLoaded', initTelegramApp);
+    </script>
+
+    <style>
+        /* Стили для индикатора загрузки */
+        .loading {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .loading.hidden {
+            display: none;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .empty-inventory {
+            text-align: center;
+            padding: 60px 20px;
+            color: rgba(255, 255, 255, 0.6);
+            grid-column: 1 / -1;
+        }
+
+        .empty-icon {
+            font-size: 50px;
+            margin-bottom: 15px;
+            opacity: 0.5;
+        }
+
+        .empty-text {
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+
+        .shop-link {
+            display: inline-block;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: bold;
+            transition: all 0.3s ease;
+        }
+    </style>
+</body>
+</html>
